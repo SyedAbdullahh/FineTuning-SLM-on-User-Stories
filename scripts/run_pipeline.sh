@@ -1,17 +1,21 @@
 #!/usr/bin/env bash
-# Lightweight pipeline runner: prepares data and runs dry-run train and evaluation
+# Lightweight pipeline runner: unit tests, data prep, then dry-run training and evaluation.
+# Override the interpreter with PYTHON=/path/to/python ./scripts/run_pipeline.sh
 set -euo pipefail
-PYTHON=/usr/bin/python3
+PYTHON="${PYTHON:-python3}"
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$PROJECT_ROOT"
 
-# 1) prepare splits
-$PYTHON -m src.data_prep --dataset user_story_dataset.json --output-dir outputs
+echo "==> Unit tests"
+"$PYTHON" -m unittest discover -s tests -t . -q
 
-# 2) dry-run train (tokenize + stats)
-$PYTHON -m src.train_lora --train-file outputs/train.jsonl --validation-file outputs/validation.jsonl --dry-run
+echo "==> Preparing splits"
+"$PYTHON" -m src.data_prep --dataset user_story_dataset.json --output-dir outputs
 
-# 3) dry-run eval (uses references as generated)
-$PYTHON -m src.evaluate --test-file outputs/test.jsonl --dry-run
+echo "==> Dry-run training (tokenize + stats)"
+"$PYTHON" -m src.train_lora --train-file outputs/train.jsonl --validation-file outputs/validation.jsonl --dry-run
+
+echo "==> Dry-run evaluation (references scored against themselves)"
+"$PYTHON" -m src.evaluate --test-file outputs/test.jsonl --dry-run
 
 echo "Pipeline dry-run complete. For full training, remove --dry-run and ensure model and GPU availability."
