@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Training artifacts (large; share adapters via the Hugging Face Hub instead)
+outputs/lora_model/
+outputs/**/checkpoint-*/
+outputs/evaluation_report.json
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/

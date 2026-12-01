@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import sys
 from pathlib import Path
 
@@ -8,11 +9,9 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-import argparse
-
-from src.config import CONFIG
-from src.data_prep import enrich_samples, load_dataset, split_samples, write_jsonl
-from src.train_lora import main as train_main
+from src.config import CONFIG  # noqa: E402
+from src.data_prep import enrich_samples, load_dataset, split_samples, write_jsonl  # noqa: E402
+from src.train_lora import main as train_main  # noqa: E402
 
 
 def parse_args() -> argparse.Namespace:
@@ -30,47 +29,41 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--batch-size", type=int, default=2, help="Per-device batch size")
     parser.add_argument("--learning-rate", type=float, default=2e-4, help="Learning rate")
     parser.add_argument("--max-length", type=int, default=CONFIG.max_length, help="Maximum token length")
+    parser.add_argument("--dry-run", action="store_true", help="Prepare data and tokenize without training")
     return parser.parse_args()
+
+
+def prepare_splits(args: argparse.Namespace) -> tuple[Path, Path]:
+    if not args.dataset.exists():
+        raise FileNotFoundError(f"Dataset not found: {args.dataset}")
+
+    samples = load_dataset(args.dataset)
+    train, validation, test = split_samples(samples, args.train_ratio, args.validation_ratio, args.seed)
+    args.data_dir.mkdir(parents=True, exist_ok=True)
+    splits = {"train": train, "validation": validation, "test": test}
+    for name, rows in splits.items():
+        write_jsonl(args.data_dir / f"{name}.jsonl", enrich_samples(rows))
+    print(", ".join(f"{name}: {len(rows)}" for name, rows in splits.items()))
+    return args.data_dir / "train.jsonl", args.data_dir / "validation.jsonl"
 
 
 def main() -> None:
     args = parse_args()
+    train_file, validation_file = prepare_splits(args)
 
-    if not args.dataset.exists():
-        raise FileNotFoundError(f"Dataset not found: {args.dataset}")
-
-    # Step 1: preprocess data so the training run is self-contained.
-    samples = load_dataset(args.dataset)
-    train, validation, test = split_samples(samples, args.train_ratio, args.validation_ratio, args.seed)
-    args.data_dir.mkdir(parents=True, exist_ok=True)
-    write_jsonl(args.data_dir / "train.jsonl", enrich_samples(train))
-    write_jsonl(args.data_dir / "validation.jsonl", enrich_samples(validation))
-    write_jsonl(args.data_dir / "test.jsonl", enrich_samples(test))
-
-    # Step 2: reuse the training implementation already in src/train_lora.py.
-    # The wrapper keeps the user-facing command simple.
-    import sys
-
-    sys.argv = [
-        "train_lora.py",
-        "--model-name",
-        args.model_name,
-        "--train-file",
-        str(args.data_dir / "train.jsonl"),
-        "--validation-file",
-        str(args.data_dir / "validation.jsonl"),
-        "--output-dir",
-        str(args.output_dir),
-        "--max-length",
-        str(args.max_length),
-        "--epochs",
-        str(args.epochs),
-        "--batch-size",
-        str(args.batch_size),
-        "--learning-rate",
-        str(args.learning_rate),
+    train_argv = [
+        "--model-name", args.model_name,
+        "--train-file", str(train_file),
+        "--validation-file", str(validation_file),
+        "--output-dir", str(args.output_dir),
+        "--max-length", str(args.max_length),
+        "--epochs", str(args.epochs),
+        "--batch-size", str(args.batch_size),
+        "--learning-rate", str(args.learning_rate),
     ]
-    train_main()
+    if args.dry_run:
+        train_argv.append("--dry-run")
+    train_main(train_argv)
 
 
 if __name__ == "__main__":

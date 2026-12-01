@@ -66,6 +66,14 @@ After fine-tuning, start an interactive prompt loop:
 python scripts/chat_qwen_cli.py --adapter-path outputs/lora_model
 ```
 
+### Tests
+
+Unit tests cover prompt building, data validation and splitting, prompt masking during tokenization, and the evaluation metrics. They need only the Python standard library:
+
+```bash
+python -m unittest discover -s tests -t .
+```
+
 ### Quick dry-run
 
 Use the provided script to run the pipeline in dry-run mode (no heavy downloads):
